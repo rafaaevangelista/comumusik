@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { exportBackup, importBackup, parseBackup } from '../lib/backup';
+  import { BackupError, exportBackup, importBackup, parseBackup } from '../lib/backup';
   import { folderIdFrom, redirectUri, startLogin } from '../lib/google';
   import { library } from '../lib/library.svelte';
   import { countTracks } from '../lib/organize';
@@ -11,6 +11,7 @@
 
   let form = $state<Form | null>(null);
   let formError = $state('');
+  let restored = $state<{ ok: boolean; text: string } | null>(null);
 
   function add(type: Source['type']) {
     formError = '';
@@ -93,10 +94,17 @@
     const file = e.currentTarget.files?.[0];
     e.currentTarget.value = '';
     if (!file) return;
+    restored = null;
     try {
-      await importBackup(parseBackup(await file.text()));
-    } catch {
-      library.notify('Este arquivo não é uma cópia do comumusik.');
+      const backup = parseBackup(await file.text());
+      await importBackup(backup);
+      const { sources, playlists } = backup;
+      restored =
+        sources.length || playlists.length
+          ? { ok: true, text: `Importado: nuvens (${sources.length}) e playlists (${playlists.length}). As músicas estão sendo lidas das nuvens.` }
+          : { ok: false, text: 'O arquivo não tem nuvens nem playlists. Exporte no aparelho em que elas aparecem.' };
+    } catch (e) {
+      restored = { ok: false, text: e instanceof BackupError ? e.message : `Não foi possível importar: ${String(e)}` };
       return;
     }
     await library.load();
@@ -157,13 +165,15 @@
 
 <h2>Levar para outro aparelho</h2>
 <p class="muted">
-  Nuvens e playlists ficam só neste navegador. Exporte um arquivo aqui e importe no outro aparelho.
+  Nuvens e playlists ficam só neste navegador; as músicas baixadas não vão no arquivo. Exporte um arquivo aqui e importe no outro aparelho.
   Ele contém suas senhas de acesso: guarde com cuidado e apague depois.
 </p>
 <div class="buttons">
   <button class="pill" onclick={save}>Exportar</button>
-  <label class="pill">Importar <input type="file" accept="application/json,.json" onchange={restore} /></label>
+  <label class="pill">Importar <!-- Sem accept: o Android costuma não reconhecer .json e impediria escolher o arquivo. -->
+    <input type="file" onchange={restore} /></label>
 </div>
+{#if restored}<p class={{ error: !restored.ok }} role={restored.ok ? 'status' : 'alert'}>{restored.text}</p>{/if}
 
 <style>
   article {

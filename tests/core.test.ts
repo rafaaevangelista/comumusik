@@ -125,6 +125,9 @@ it('extrai o ID da pasta do link do Drive', () => {
 });
 
 it('recusa cópias de outros aplicativos', () => {
-  expect(() => parseBackup('{"sources":[]}')).toThrow();
+  expect(() => parseBackup('{"sources":[]}')).toThrow('não foi exportado');
+  expect(() => parseBackup('')).toThrow('vazio');
+  expect(() => parseBackup('{"app":')).toThrow('incompleto');
+  expect(() => parseBackup('{"web":{"client_id":"x"}}')).toThrow('credenciais do Google');
   expect(parseBackup('{"app":"comumusik","version":1,"sources":[],"playlists":[]}').sources).toEqual([]);
 });

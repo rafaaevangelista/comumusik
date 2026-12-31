@@ -15,8 +15,22 @@ export async function exportBackup(): Promise<Blob> {
   return new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
 }
 
+/** O motivo, em palavras para o usuário, de um arquivo não poder ser importado. */
+export class BackupError extends Error {}
+
 export function parseBackup(text: string): Backup {
-  const data = JSON.parse(text);
+  if (!text.trim()) throw new BackupError('O arquivo está vazio. Exporte de novo no outro aparelho.');
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new BackupError('O arquivo está incompleto ou não é um JSON. Exporte de novo no outro aparelho.');
+  }
+  if (data?.web?.client_id || data?.installed?.client_id) {
+    throw new BackupError(
+      'Este é o arquivo de credenciais do Google. Em vez de importar, use Conectar Google Drive e copie dele o client_id e o client_secret.',
+    );
+  }
   const valid =
     data?.app === 'comumusik' &&
     data.version === 1 &&
@@ -24,7 +38,7 @@ export function parseBackup(text: string): Backup {
     data.sources.every((s: Source) => typeof s.id === 'string' && ['nextcloud', 'google'].includes(s.type)) &&
     Array.isArray(data.playlists) &&
     data.playlists.every((p: Playlist) => typeof p.id === 'string' && Array.isArray(p.trackIds));
-  if (!valid) throw new Error('Arquivo inválido');
+  if (!valid) throw new BackupError('Este JSON não foi exportado pelo comumusik.');
   return data;
 }
 
