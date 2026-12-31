@@ -135,7 +135,7 @@
       <label>Senha de app <input required type="password" autocomplete="off" bind:value={form.data.appPassword} />
         <small>Crie em Configurações → Segurança → Dispositivos e sessões, no seu Nextcloud. Não use a senha principal.</small></label>
       <label>Pasta de músicas <input placeholder="vazio = tudo" bind:value={form.data.folder} /></label>
-      <p class="muted">Se o Nextcloud estiver em outro domínio, ele precisa liberar este site ({location.origin}) no app WebAppPassword. O passo a passo está no README.</p>
+      <p class="muted">O Nextcloud precisa liberar este site ({location.origin}) no app WebAppPassword. O passo a passo está no README.</p>
     {:else}
       <label>ID do cliente <input required autocapitalize="off" autocomplete="off" bind:value={form.data.clientId} /></label>
       <label>Chave secreta do cliente <input required type="password" autocomplete="off" bind:value={form.data.clientSecret} /></label>
