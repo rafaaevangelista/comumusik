@@ -1,8 +1,9 @@
 import { saveCover } from './covers';
 import { db } from './db';
 import { AuthError, RemoteError } from './errors';
+import { albumKey } from './organize';
 import { fetchFile, listFiles } from './remote';
-import { defaultTags, readTags } from './tags';
+import { defaultTags, readTags, type Tags } from './tags';
 import type { RemoteFile, Source, Track } from './types';
 
 export interface SyncEvents {
@@ -12,7 +13,7 @@ export interface SyncEvents {
   onProgress(done: number, total: number): void;
 }
 
-const PARALLEL = 4;
+const PARALLEL = 8;
 
 export const trackId = (sourceId: string, remoteId: string) => `${sourceId}:${remoteId}`;
 
@@ -29,7 +30,20 @@ export function reconcile(sourceId: string, remote: RemoteFile[], known: Track[]
   return { tracks, removed: [...old.keys()] };
 }
 
-async function tagTrack(source: Source, track: Track): Promise<Track> {
+/** Capas por álbum. Guarda promessas, para faixas lidas ao mesmo tempo esperarem a mesma capa. */
+type AlbumCovers = Map<string, Promise<string>>;
+
+/** A capa costuma se repetir em todas as faixas do álbum: baixamos só a da primeira que tiver. */
+async function albumCover(covers: AlbumCovers, tags: Tags, load: () => Promise<string>): Promise<string> {
+  if (!tags.album) return load();
+  const key = albumKey(tags);
+  const before = covers.get(key);
+  const cover = before ? before.catch(() => '').then((id) => id || load()) : load();
+  covers.set(key, cover);
+  return cover;
+}
+
+async function tagTrack(source: Source, track: Track, covers: AlbumCovers): Promise<Track> {
   let failure: unknown;
   const read = async (start: number, end: number) => {
     try {
@@ -44,7 +58,10 @@ async function tagTrack(source: Source, track: Track): Promise<Track> {
   };
   try {
     const { tags, picture } = await readTags(track, read);
-    const coverId = picture ? await saveCover(picture.data, picture.format) : '';
+    const coverId = await albumCover(covers, tags, async () => {
+      const image = await picture();
+      return image ? saveCover(image.data, image.format) : '';
+    });
     return { ...track, ...tags, coverId, tagged: true };
   } catch {
     // Falha de rede: a faixa fica sem tags e tentamos na próxima sincronização.
@@ -69,6 +86,9 @@ export async function syncSource(source: Source, events: SyncEvents, signal: Abo
   await tx.done;
   events.onList(tracks);
 
+  const covers: AlbumCovers = new Map();
+  for (const t of tracks) if (t.tagged && t.album && t.coverId) covers.set(albumKey(t), Promise.resolve(t.coverId));
+
   const pending = tracks.filter((t) => !t.tagged);
   let next = 0;
   let done = 0;
@@ -80,7 +100,7 @@ export async function syncSource(source: Source, events: SyncEvents, signal: Abo
         signal.throwIfAborted();
         const track = pending[next++]!;
         try {
-          const tagged = await tagTrack(source, track);
+          const tagged = await tagTrack(source, track, covers);
           signal.throwIfAborted();
           await d.put('tracks', tagged);
           events.onTrack(tagged);

@@ -72,16 +72,31 @@ async function listFolder(s: NextcloudSource, folder: string) {
 
 export async function listFiles(s: NextcloudSource): Promise<RemoteFile[]> {
   const files: RemoteFile[] = [];
-  let level = [s.folder];
-  while (level.length) {
-    const next: string[] = [];
-    for (let i = 0; i < level.length; i += 6) {
-      for (const r of await Promise.all(level.slice(i, i + 6).map((f) => listFolder(s, f)))) {
-        files.push(...r.files);
-        next.push(...r.folders);
+  const queue = [s.folder];
+  // Até 8 pastas por vez; cada resposta já libera as subpastas, sem esperar as vizinhas.
+  await new Promise<void>((done, fail) => {
+    let active = 0;
+    let failed = false;
+    const pump = () => {
+      if (failed) return;
+      if (!active && !queue.length) return done();
+      while (active < 8 && queue.length) {
+        active++;
+        listFolder(s, queue.pop()!).then(
+          (r) => {
+            active--;
+            files.push(...r.files);
+            queue.push(...r.folders);
+            pump();
+          },
+          (e) => {
+            failed = true;
+            fail(e);
+          },
+        );
       }
-    }
-    level = next;
-  }
+    };
+    pump();
+  });
   return files;
 }

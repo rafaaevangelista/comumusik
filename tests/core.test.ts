@@ -5,7 +5,7 @@ import { formatDuration, groupAlbums, groupArtists, searchTracks, sortTracks } f
 import { emptyQueue, enqueueNext, nextIndex, shuffle, startQueue, unshuffle } from '../src/lib/queue';
 import { parseRange } from '../src/lib/range';
 import { reconcile } from '../src/lib/sync';
-import { readTags } from '../src/lib/tags';
+import { readTags, RemoteTokenizer } from '../src/lib/tags';
 import type { Track } from '../src/lib/types';
 
 const track = (over: Partial<Track>): Track => ({
@@ -103,6 +103,20 @@ describe('leitura de tags', () => {
     expect(tags.duration).toBeCloseTo(audio / 176400, 1);
     expect(downloaded).toBeLessThan(1024 * 1024);
   });
+});
+
+it('junta blocos vizinhos num pedido só e não repete os já baixados', async () => {
+  const bytes = Uint8Array.from({ length: 3_000_000 }, (_, i) => i % 251);
+  const reads: number[] = [];
+  const tokenizer = new RemoteTokenizer({ name: 'a.flac', size: bytes.length }, async (start, end) => {
+    reads.push(start);
+    return bytes.slice(start, end + 1);
+  });
+  await tokenizer.peekBuffer(new Uint8Array(10), { position: 1_000_000 });
+  const all = new Uint8Array(bytes.length);
+  await tokenizer.readBuffer(all);
+  expect(Buffer.compare(all, bytes)).toBe(0);
+  expect(reads).toHaveLength(3); // o bloco do meio, o que vem antes e o que vem depois
 });
 
 it('extrai o ID da pasta do link do Drive', () => {

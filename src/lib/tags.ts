@@ -1,11 +1,11 @@
-import { parseFromTokenizer, selectCover } from 'music-metadata';
+import { type IOptions, parseFromTokenizer, selectCover } from 'music-metadata';
 import { AbstractTokenizer, EndOfStreamError, type IReadChunkOptions } from 'strtok3';
 import { baseName, mimeOf } from './formats';
 import type { RemoteFile, Track } from './types';
 
 export type ReadBytes = (start: number, end: number) => Promise<Uint8Array>;
 
-const CHUNK = 128 * 1024;
+const CHUNK = 256 * 1024;
 
 /**
  * Dá ao leitor de tags acesso aleatório ao arquivo remoto baixando só os blocos
@@ -30,14 +30,18 @@ export class RemoteTokenizer extends AbstractTokenizer {
     this.position = position;
   }
 
-  #chunk(index: number) {
-    let chunk = this.#chunks.get(index);
-    if (!chunk) {
-      const start = index * CHUNK;
-      chunk = this.#read(start, Math.min(start + CHUNK, this.fileInfo.size) - 1);
-      this.#chunks.set(index, chunk);
+  /** Pede de uma vez cada sequência de blocos que falta: cada pedido à nuvem custa caro. */
+  #load(first: number, last: number) {
+    for (let i = first; i <= last; i++) {
+      if (this.#chunks.has(i)) continue;
+      const from = i;
+      while (i < last && !this.#chunks.has(i + 1)) i++;
+      const run = this.#read(from * CHUNK, Math.min((i + 1) * CHUNK, this.fileInfo.size) - 1);
+      for (let k = from; k <= i; k++) {
+        const start = (k - from) * CHUNK;
+        this.#chunks.set(k, run.then((bytes) => bytes.subarray(start, start + CHUNK)));
+      }
     }
-    return chunk;
   }
 
   async peekBuffer(target: Uint8Array, options?: IReadChunkOptions) {
@@ -48,8 +52,8 @@ export class RemoteTokenizer extends AbstractTokenizer {
     if (!available) return 0;
     const first = Math.floor(position / CHUNK);
     const last = Math.floor((end - 1) / CHUNK);
-    const indexes = Array.from({ length: last - first + 1 }, (_, i) => first + i);
-    const chunks = await Promise.all(indexes.map((i) => this.#chunk(i)));
+    this.#load(first, last);
+    const chunks = await Promise.all(Array.from({ length: last - first + 1 }, (_, i) => this.#chunks.get(first + i)!));
     chunks.forEach((chunk, i) => {
       const chunkStart = (first + i) * CHUNK;
       const from = Math.max(position, chunkStart);
@@ -86,12 +90,19 @@ export const defaultTags = (name: string): Tags => ({
   duration: 0,
 });
 
+/** Lê as tags; `picture` busca a capa, que pode ser bem maior que todo o resto. */
 export async function readTags(file: Pick<RemoteFile, 'name' | 'size'>, read: ReadBytes) {
-  const { common, format } = await parseFromTokenizer(new RemoteTokenizer(file, read), {
-    // OGG e Opus só informam a duração no fim do arquivo; o MP3 pode ser estimado sem baixar tudo.
-    duration: true,
-    estimateDuration: true,
-  });
+  // As leituras seguintes reaproveitam os blocos que a primeira já baixou.
+  const tokenizer = new RemoteTokenizer(file, read);
+  const parse = (options: IOptions) => {
+    tokenizer.setPosition(0);
+    return parseFromTokenizer(tokenizer, options);
+  };
+  // OGG e Opus só informam a duração no fim do arquivo; o MP3 pode ser estimado sem baixar tudo.
+  const options: IOptions = { duration: true, estimateDuration: true, skipCovers: true };
+  let { common, format } = await parse({ ...options, skipPostHeaders: true });
+  // Tags no fim do arquivo (ID3v1, APE) são raras: só procuramos quando não há no começo.
+  if (!common.title) ({ common, format } = await parse(options));
   const artist = common.artist?.trim() ?? '';
   const tags: Tags = {
     title: common.title?.trim() || baseName(file.name),
@@ -103,5 +114,6 @@ export async function readTags(file: Pick<RemoteFile, 'name' | 'size'>, read: Re
     year: common.year ?? 0,
     duration: format.duration ?? 0,
   };
-  return { tags, picture: selectCover(common.picture) };
+  const picture = async () => selectCover((await parse({ skipPostHeaders: true })).common.picture);
+  return { tags, picture };
 }

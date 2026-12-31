@@ -103,7 +103,7 @@
     library.syncAll();
   }
 
-  const countOf = (s: Source) => library.all.filter((t) => t.sourceId === s.id).length;
+  const countOf = (s: Source) => [...library.tracks.values()].filter((t) => t.sourceId === s.id).length;
 </script>
 
 <h1>Nuvens</h1>

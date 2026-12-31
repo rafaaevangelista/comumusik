@@ -21,7 +21,7 @@ const collator = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base'
 /** Sem acentos nem maiúsculas: "joao" encontra "João". */
 export const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-const albumKey = (t: Track) => `${fold(t.albumArtist)}|${fold(t.album)}`;
+export const albumKey = (t: Pick<Track, 'album' | 'albumArtist'>) => `${fold(t.albumArtist)}|${fold(t.album)}`;
 
 /** Por artista, álbum, disco e faixa; o que não tem artista vai para o fim. */
 export function sortTracks(tracks: Track[]): Track[] {

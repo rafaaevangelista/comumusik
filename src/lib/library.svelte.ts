@@ -146,7 +146,7 @@ class Library {
       for (const [id, t] of this.#dirty) next.set(id, t);
       this.#dirty.clear();
       this.tracks = next;
-    }, 800);
+    }, 1500);
   }
 
   // --- offline ---
