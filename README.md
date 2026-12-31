@@ -23,7 +23,15 @@ npm run dev
 `npm run build` gera em `dist/` um site estático, que funciona em qualquer hospedagem com **https** e em
 qualquer subpasta. `npm test` roda os testes.
 
-Hospede num endereço só seu: outros sites no mesmo domínio conseguem ler os dados do app, inclusive as senhas.
+## Publicar
+
+Cada push na `main` testa, compila e publica no GitHub Pages, em <https://rafaaevangelista.github.io/comumusik/>
+([pages.yml](.github/workflows/pages.yml)). Na primeira vez, é preciso escolher **GitHub Actions** em
+*Settings → Pages → Source*.
+
+O site é público, mas não contém dados: quem abrir vê um tocador vazio. As credenciais e as músicas ficam só no
+navegador de quem conecta. Atenção: outros sites publicados em `rafaaevangelista.github.io` têm a mesma origem e
+conseguiriam ler esses dados; só publique ali código em que você confie.
 
 ## Conectar um Nextcloud
 
@@ -32,7 +40,7 @@ instância faz isto uma vez:
 
 1. Instala o app [WebAppPassword](https://apps.nextcloud.com/apps/webapppassword) (Nextcloud 32 a 35 na versão 26.11).
 2. Nas configurações dele, põe o endereço do comumusik entre as origens permitidas de **WebDAV/CalDAV**.
-   Só a origem, como `https://musica.exemplo.org`, sem caminho.
+   Só a origem, `https://rafaaevangelista.github.io`, sem `/comumusik` no fim.
 
 Isso é dispensável se o comumusik estiver no mesmo domínio do Nextcloud.
 
@@ -49,7 +57,7 @@ O app usa um cliente OAuth criado por você no [Google Cloud Console](https://co
    Não é preciso pedir verificação para uso pessoal: o Google mostra um aviso de app não verificado, que
    você aceita uma vez.
 4. Crie uma credencial **ID do cliente OAuth** do tipo **Aplicativo da Web**. Em *URIs de redirecionamento
-   autorizados*, cole o endereço que aparece em *Nuvens → Conectar Google Drive*.
+   autorizados*, ponha `https://rafaaevangelista.github.io/comumusik/`, com a barra no fim.
 5. Copie o ID e a chave secreta para essa mesma tela.
 
 O acesso pedido é só de leitura.
