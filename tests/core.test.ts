@@ -115,7 +115,7 @@ it('junta blocos vizinhos num pedido só e não repete os já baixados', async (
   await tokenizer.peekBuffer(new Uint8Array(10), { position: 1_000_000 });
   const all = new Uint8Array(bytes.length);
   await tokenizer.readBuffer(all);
-  expect(Buffer.compare(all, bytes)).toBe(0);
+  expect(all.every((b, i) => b === bytes[i])).toBe(true);
   expect(reads).toHaveLength(3); // o bloco do meio, o que vem antes e o que vem depois
 });
 
