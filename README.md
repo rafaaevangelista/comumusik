@@ -23,7 +23,37 @@ npm run dev
 `npm run build` gera em `dist/` um site estático, que funciona em qualquer hospedagem com **https** e em
 qualquer subpasta. `npm test` roda os testes.
 
-Hospede num endereço só seu: outros sites no mesmo domínio conseguem ler os dados do app, inclusive as senhas.
+Outros sites no mesmo domínio conseguem ler os dados do app, inclusive as senhas. Hospede num domínio em
+que você confie em tudo, como o do seu próprio Nextcloud.
+
+## Publicar junto do Nextcloud
+
+Em `https://nuvem.exemplo.org/comumusik/`, o app fica no mesmo domínio do Nextcloud e dispensa liberar CORS.
+Copie o conteúdo de `dist/` para uma pasta **fora** da instalação do Nextcloud (dentro dela, a verificação
+de integridade reclama e uma atualização pode apagá-la), por exemplo `/var/www/comumusik`.
+
+Apache, dentro do `<VirtualHost>` do Nextcloud (requer `a2enmod headers`):
+
+```apache
+Alias /comumusik /var/www/comumusik
+<Directory /var/www/comumusik>
+    Require all granted
+    DirectoryIndex index.html
+    Header set Cache-Control "no-cache"
+</Directory>
+```
+
+nginx, dentro do `server` do Nextcloud:
+
+```nginx
+location = /comumusik { return 301 /comumusik/; }
+location ^~ /comumusik/ {
+    alias /var/www/comumusik/;
+    add_header Cache-Control "no-cache";
+}
+```
+
+Recarregue o servidor web. Para atualizar o app, troque os arquivos da pasta.
 
 ## Conectar um Nextcloud
 
